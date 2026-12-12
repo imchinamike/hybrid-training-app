@@ -1,3 +1,6 @@
+"use client";
+
+import { use, useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase";
 
@@ -228,12 +231,25 @@ function formatWatchSegment(
   return title;
 }
 
-export default async function WorkoutDetailPage({
+export default function WorkoutDetailPage({
   params,
   searchParams,
 }: Props) {
-  const { id } = await params;
-  const { from, week } = await searchParams;
+  const { id } = use(params);
+  const { from, week } = use(searchParams);
+  const [view, setView] = useState<{ key: string; content: ReactNode } | null>(null);
+  const key = JSON.stringify([id, from, week]);
+  useEffect(() => {
+    let active = true;
+    loadWorkout(id, from, week)
+      .then(content => { if (active) setView({key, content}); })
+      .catch(() => { if (active) setView({key, content: <p>Unable to load workout. Please reload.</p>}); });
+    return () => { active = false; };
+  }, [id, from, week, key]);
+  return view?.key === key ? view.content : <p role="status">Loading workout…</p>;
+}
+
+async function loadWorkout(id: string, from?: string, week?: string) {
   const requestedWeek = Number(week);
   const returningToWeek = from === "week" && Number.isInteger(requestedWeek) && requestedWeek > 0;
   const backHref = returningToWeek ? `/week?week=${requestedWeek}` : "/";
