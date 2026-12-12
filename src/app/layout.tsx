@@ -24,7 +24,14 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       lang="en"
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col"><Access>{children}</Access></body>
+      <body className="min-h-full flex flex-col">
+        {process.env.NEXT_PUBLIC_TRAINING_MODE === "test" && (
+          <div className="bg-amber-300 px-3 py-2 text-center text-sm font-semibold text-zinc-950">
+            TEST · Separate training database
+          </div>
+        )}
+        <Access>{children}</Access>
+      </body>
     </html>
   );
 }
