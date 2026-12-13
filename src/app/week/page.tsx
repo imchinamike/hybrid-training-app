@@ -930,7 +930,7 @@ export default function WeekPage() {
                         Review progression
                       </h2>
                       <p className="mt-1 text-xs leading-5 text-zinc-500">
-                        Compare the prior week's real training with this week's strength prescriptions.
+                        Compare the prior week&apos;s real training with this week&apos;s strength prescriptions.
                       </p>
                     </div>
                     <span className="ml-4 text-xl text-emerald-500">
