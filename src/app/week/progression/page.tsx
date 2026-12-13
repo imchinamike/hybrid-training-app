@@ -14,6 +14,7 @@ import {
 import { supabase } from "@/lib/supabase";
 
 import {
+  AVAILABLE_DUMBBELL_WEIGHTS,
   getStrengthProgressionRecommendation,
   type StrengthProgressionRecommendation,
 } from "@/lib/strengthProgression";
@@ -1140,7 +1141,7 @@ function ProgressionPreviewContent() {
                 availableWeights: /dumbbell|\bdb\b|goblet squat/i.test(
                   exerciseMap.get(targetPrescription.exercise_id) ?? ""
                 )
-                  ? [5, 10, 20, 25, 30, 35, 40]
+                  ? AVAILABLE_DUMBBELL_WEIGHTS
                   : [],
               }
             );

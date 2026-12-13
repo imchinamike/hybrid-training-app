@@ -517,6 +517,22 @@ function calculateStrengthProgressionRecommendation(
    * ---------------------------------------------------------
    */
 
+  // Never add load on an incomplete effort log, even without an RPE ceiling.
+  // Earlier rules can still reduce load, and in-range rep gains remain possible.
+  if (repsMax != null && completedReps.every(reps => reps >= repsMax) &&
+      completedSets.some(({ rpe }) => rpe == null || !Number.isFinite(rpe) || rpe <= 0 || rpe > 10)) {
+    return {
+      action: "hold",
+      reason: "Hold the working weight. Record RPE for every set before increasing weight.",
+      completedSetCount, prescribedSetCount, averageRpe,
+      suggestedWeightChange: null,
+      proposedPrescription: {
+        ...baseProposal,
+        targetWeight: getProposedWeight(prescription, completedWeights, null),
+      },
+    };
+  }
+
   const isFixedRepPrescription =
     repsMin != null &&
     repsMax != null &&
@@ -654,8 +670,6 @@ function calculateStrengthProgressionRecommendation(
       const acceptableEffort =
         prescription.targetRpeMax ==
           null ||
-        completedRpes.length ===
-          0 ||
         completedRpes.every(
           (rpe) =>
             rpe <=
@@ -796,7 +810,7 @@ export const AVAILABLE_DUMBBELL_WEIGHTS = [5, 10, 20, 25, 30, 35, 40] as const;
 
 export type StrengthEquipmentLimits = {
   /** Pass for dumbbell movements; omit for barbell/cable/bodyweight exercises. */
-  availableWeights?: number[];
+  availableWeights?: readonly number[];
 };
 
 /**
@@ -815,7 +829,6 @@ export function getStrengthProgressionRecommendation(
     .filter((n) => Number.isFinite(n) && n > 0))].sort((a, b) => a - b);
   if (options.length === 0) return result;
 
-  const maximum = options[options.length - 1];
   const currentTarget = prescription.targetWeight;
   const logged = completedSets.map((set) => set.weight)
     .filter((weight): weight is number => weight != null && Number.isFinite(weight));
@@ -825,40 +838,29 @@ export function getStrengthProgressionRecommendation(
   const minReps = prescription.repsMin;
   const hasRepRange = minReps != null && maxReps != null && maxReps > minReps;
   const alternativeAdvice =
-    "Progress reps, control, or tempo at your available weight. " +
-    "If more load is needed, review a suitable barbell or cable variation. " +
-    "No exercise substitution is automatic.";
+    "Consider a suitable barbell variation instead. No exercise will be changed automatically.";
 
-  // If the prescription already calls for unavailable dumbbells, flag it for
-  // review; equipment correction is not a failed-performance load reduction.
-  if (currentTarget != null && !options.includes(currentTarget)) {
-    const available = [...options].reverse().find((n) => n <= currentTarget) ?? options[0];
+  // Never prescribe an unowned weight or round up an invalid entry.
+  const invalidLog = logged.some(weight => !options.includes(weight));
+  const invalidTarget = currentTarget != null && !options.includes(currentTarget);
+  if (invalidLog || invalidTarget) {
+    const reference = loggedWeight ?? currentTarget;
+    const available = reference == null ? null :
+      [...options].reverse().find(weight => weight <= reference) ?? null;
+    const canAddReps = !invalidLog && loggedWeight != null &&
+      result.action === "increase_reps";
+    const explanation = invalidLog
+      ? "A logged dumbbell is unavailable. Review the recorded weight."
+      : "The prescribed dumbbell is unavailable.";
     return {
       ...result,
-      action: "hold",
-      reason: `The current ${currentTarget} lb target is unavailable. ` +
-        `Your dumbbells are ${options.join(", ")} lb. Review ${available} lb instead.`,
+      action: canAddReps ? "increase_reps" : "hold",
+      reason: explanation + " " + (canAddReps ? result.reason : alternativeAdvice),
       suggestedWeightChange: null,
       proposedPrescription: {
-        ...result.proposedPrescription,
+        ...getBaseProposedPrescription(prescription),
         targetWeight: available,
-        suggestedRepTarget: hasRepRange ? maxReps : null,
-      },
-    };
-  }
-
-  // When training at an unavailable weight, do not extrapolate to a larger
-  // unavailable load; flag the data for manual review.
-  if (loggedWeight != null && !options.includes(loggedWeight)) {
-    return {
-      ...result,
-      action: "hold",
-      reason: `The logged ${loggedWeight} lb weight is not in your available ` +
-        `dumbbell set. Review the recorded load before progressing.`,
-      suggestedWeightChange: null,
-      proposedPrescription: {
-        ...result.proposedPrescription,
-        targetWeight: currentTarget,
+        suggestedRepTarget: canAddReps ? result.proposedPrescription.suggestedRepTarget : null,
       },
     };
   }
@@ -867,12 +869,13 @@ export function getStrengthProgressionRecommendation(
     if (base == null) {
       return {
         ...result, action: "hold", suggestedWeightChange: null,
-        reason: "No confirmed working weight is available for progression.",
+        reason: "No confirmed working weight is available for progression. " + alternativeAdvice,
+        proposedPrescription: getBaseProposedPrescription(prescription),
       };
     }
-    const next = options.find((weight) => weight > base);
+    const next = base + 5;
     // Reject 10 -> 20 or any other jumps greater than 5 lb per hand.
-    if (next == null || next - base > 5 || base >= maximum) {
+    if (!options.includes(next)) {
       return {
         ...result,
         action: "hold",
@@ -881,7 +884,7 @@ export function getStrengthProgressionRecommendation(
         proposedPrescription: {
           ...result.proposedPrescription,
           targetWeight: base,
-          suggestedRepTarget: hasRepRange ? maxReps : null,
+          suggestedRepTarget: null,
         },
       };
     }
@@ -907,10 +910,10 @@ export function getStrengthProgressionRecommendation(
         ...result,
         action: "hold",
         suggestedWeightChange: null,
-        reason: "No lighter dumbbell is available. Reduce reps or effort and review the exercise.",
+        reason: "No lighter dumbbell is available. " + alternativeAdvice,
         proposedPrescription: {
           ...result.proposedPrescription,
-          targetWeight: currentTarget,
+          targetWeight: existing,
         },
       };
     }
