@@ -193,3 +193,40 @@ test("Workout / component order, explicit rest and planned duration", () => {
   assert.equal(result.estimatedAdaptedMinutes, 3);
   assert.deepEqual(result.exercises.map(e => [e.prescriptionId, e.adaptedSets]), [[1, 3], [2, 0]]);
 });
+
+import { lastWorkingSets, logWeight } from "../src/lib/logWeight.ts";
+
+test("Workout log uses one opening weight across sets unless progression was applied", () => {
+  const last = lastWorkingSets([50,80,80,100].map((weight,i) => ({
+    weight, exercise_id: 1, activity_id: i===3 ? 1 : 2, set_number: i===3 ? 1 : 3-i,
+  }))).get(1);
+  assert.equal(logWeight(40,last.weight,false),80);
+  assert.equal(logWeight(10,20,false),20);
+  assert.equal(logWeight(35,40,true),35);
+  assert.equal(logWeight(85,80,true),85);
+  assert.equal(logWeight(40,undefined,false),40);
+  assert.equal(logWeight(null,undefined,false),null);
+});
+
+test("Strict Dumbbell Press keeps 40 per hand and suggests the strict barbell variation only when ready", () => {
+  const run = (reps,rpe) => getStrengthProgressionRecommendation(
+    {...plan,targetWeight:40}, [1,2,3].map(setNumber=>({setNumber,weight:40,reps,rpe})),
+    {exerciseName:"Strict Dumbbell Press",availableWeights:AVAILABLE_DUMBBELL_WEIGHTS});
+  assert.equal(run(10,7).proposedPrescription.suggestedRepTarget,11);
+  assert.doesNotMatch(run(12,null).reason,/barbell/i);
+  assert.doesNotMatch(run(12,10).reason,/barbell/i);
+  assert.match(run(12,7).reason,/Strict Barbell Overhead Press/);
+  assert.equal(run(12,7).proposedPrescription.targetWeight,40);
+});
+
+test("Upper A 8–10 requires three top sets with complete, in-range effort before suggesting a barbell", () => {
+  const run = (reps, finalRpe) => getStrengthProgressionRecommendation(
+    {...plan, repsMax:10, targetWeight:40}, reps.map((n,i) => ({
+      setNumber:i+1, weight:40, reps:n, rpe:i===2 ? finalRpe : 8
+    })), {exerciseName:"Strict Dumbbell Press",availableWeights:AVAILABLE_DUMBBELL_WEIGHTS});
+  for (const result of [run([10,9,8],9),run([10,10,10],null),run([10,10,10],9)]) {
+    assert.equal(result.proposedPrescription.targetWeight,40);
+    assert.doesNotMatch(result.reason,/barbell/i);
+  }
+  assert.match(run([10,10,10],8).reason,/Strict Barbell Overhead Press/);
+});

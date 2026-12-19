@@ -1,5 +1,6 @@
 "use client";
 
+import { lastWorkingSets, logWeight } from "@/lib/logWeight";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
@@ -674,9 +675,7 @@ export default function WorkoutLogPage() {
           | Prescription[]
           | null) ?? [];
 
-      setPrescriptions(
-        loadedPrescriptions
-      );
+
 
       const exerciseIds = [
         ...new Set(
@@ -729,6 +728,8 @@ export default function WorkoutLogPage() {
         .select(
           `
           exercise_id,
+          activity_id,
+          set_number,
           weight,
           reps,
           rpe,
@@ -740,11 +741,10 @@ export default function WorkoutLogPage() {
           exerciseIds
         )
         .order(
-          "completed_at",
-          {
-            ascending: false,
-          }
-        );
+          "completed_at", { ascending: false, nullsFirst: false }
+        )
+        .order("activity_id", { ascending: false })
+        .order("set_number", { ascending: true });
 
       if (
         historyError
@@ -756,26 +756,28 @@ export default function WorkoutLogPage() {
         return;
       }
 
-      const latestByExercise =
-        new Map<
-          number,
-          PreviousSet
-        >();
+      const latestByExercise = lastWorkingSets(
+        (historyData ?? []) as (PreviousSet & { activity_id: number; set_number: number })[]
+      );
+      const { data: applications, error: applicationError } = await supabase
+        .from("strength_progression_applications")
+        .select("exercise_prescription_id, exercise_id")
+        .in("exercise_prescription_id", loadedPrescriptions.map(p => p.id));
+      if (applicationError) {
+        setErrorMessage("Could not check applied progression. Reload before logging.");
+        setLoading(false);
+        return;
+      }
 
-      (
-        historyData ?? []
-      ).forEach((row) => {
-        if (
-          !latestByExercise.has(
-            row.exercise_id
-          )
-        ) {
-          latestByExercise.set(
-            row.exercise_id,
-            row
-          );
-        }
-      });
+      // Resolve once for both the displayed target and every initial set.
+      const logPrescriptions = loadedPrescriptions.map(p => ({
+        ...p,
+        target_weight: logWeight(p.target_weight,
+          latestByExercise.get(p.exercise_id)?.weight,
+          (applications ?? []).some(a => a.exercise_prescription_id === p.id &&
+            a.exercise_id === p.exercise_id)),
+      }));
+      setPrescriptions(logPrescriptions);
 
       setPreviousSets(
         Array.from(
@@ -786,7 +788,7 @@ export default function WorkoutLogPage() {
       const initialSets:
         LoggedSet[] = [];
 
-      loadedPrescriptions.forEach(
+      logPrescriptions.forEach(
         (prescription) => {
           const originalSetCount =
             prescription.sets ??
@@ -811,11 +813,6 @@ export default function WorkoutLogPage() {
                 )
               : originalSetCount;
 
-          const previous =
-            latestByExercise.get(
-              prescription.exercise_id
-            );
-
           for (
             let setNumber = 1;
             setNumber <=
@@ -831,20 +828,7 @@ export default function WorkoutLogPage() {
 
               setNumber,
 
-              weight:
-                setNumber ===
-                  1 &&
-                previous?.weight !=
-                  null
-                  ? String(
-                      previous.weight
-                    )
-                  : prescription.target_weight !=
-                    null
-                  ? String(
-                      prescription.target_weight
-                    )
-                  : "",
+              weight: String(prescription.target_weight ?? ""),
 
               reps:
                 prescription.reps_min ===

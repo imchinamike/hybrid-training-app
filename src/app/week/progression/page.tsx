@@ -1138,6 +1138,7 @@ function ProgressionPreviewContent() {
               {
                 // Exact household dumbbell set, per hand (lb).
                 // Barbell and cable movements have no dumbbell restriction.
+                exerciseName: exerciseMap.get(targetPrescription.exercise_id) ?? "",
                 availableWeights: /dumbbell|\bdb\b|goblet squat/i.test(
                   exerciseMap.get(targetPrescription.exercise_id) ?? ""
                 )

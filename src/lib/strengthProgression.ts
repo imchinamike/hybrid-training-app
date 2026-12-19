@@ -811,6 +811,7 @@ export const AVAILABLE_DUMBBELL_WEIGHTS = [5, 10, 20, 25, 30, 35, 40] as const;
 export type StrengthEquipmentLimits = {
   /** Pass for dumbbell movements; omit for barbell/cable/bodyweight exercises. */
   availableWeights?: readonly number[];
+  exerciseName?: string;
 };
 
 /**
@@ -837,8 +838,9 @@ export function getStrengthProgressionRecommendation(
   const maxReps = prescription.repsMax;
   const minReps = prescription.repsMin;
   const hasRepRange = minReps != null && maxReps != null && maxReps > minReps;
-  const alternativeAdvice =
-    "Consider a suitable barbell variation instead. No exercise will be changed automatically.";
+  const alternativeAdvice = equipment.exerciseName?.trim().toLowerCase() === "strict dumbbell press"
+    ? "Consider Strict Barbell Overhead Press as a separate exercise. Keep logging Strict Dumbbell Press until you switch."
+    : "Consider a suitable barbell variation instead. No exercise will be changed automatically.";
 
   // Never prescribe an unowned weight or round up an invalid entry.
   const invalidLog = logged.some(weight => !options.includes(weight));
